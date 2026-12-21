@@ -1,68 +1,628 @@
-import Image from "next/image";
+import { redirect } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowRight,
+  BookOpen,
+  History,
+  PiggyBank,
+  ShieldCheck,
+  Sprout,
+  Target,
+  Wallet,
+} from "lucide-react";
+import { CreateGoalForm } from "@/components/goals/create-goal-form";
+import { EditGoalForm } from "@/components/goals/edit-goal-form";
+import { RecordDepositForm } from "@/components/goals/record-deposit-form";
+import { createClient } from "@/lib/supabase/server";
 
-export default function Home() {
+type SavingsGoalProgress = {
+  id: string;
+  name: string;
+  description: string | null;
+  category: string;
+  target_amount: number | string;
+  currency_code: string;
+  target_date: string | null;
+  status: string;
+  saved_amount: number | string;
+  remaining_amount: number | string;
+  progress_percent: number | string;
+  is_target_reached: boolean;
+  contribution_count: number;
+  last_contribution_date: string | null;
+  created_at: string;
+};
+
+type ContributionRow = {
+  id: string;
+  goal_id: string;
+  amount: number | string;
+  contribution_date: string;
+  note: string | null;
+  created_at: string;
+  savings_goals: { name: string } | { name: string }[] | null;
+};
+
+const LITERACY_LESSONS = [
+  {
+    title: "The ₹50 Daily Habit",
+    duration: "3 min read",
+    summary:
+      "How small, consistent deposits build a reliable safety net without straining your daily budget.",
+    icon: Sprout,
+  },
+  {
+    title: "Needs vs. Wants",
+    duration: "4 min read",
+    summary:
+      "A simple way to separate essential expenses from flexible spending before you set weekly targets.",
+    icon: Wallet,
+  },
+  {
+    title: "Protecting Your Emergency Fund",
+    duration: "3 min read",
+    summary:
+      "Learn when to dip into your reserve and how to rebuild it steadily after unexpected costs.",
+    icon: ShieldCheck,
+  },
+];
+
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
+const indianDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function toFiniteNumber(value: number | string | null | undefined): number {
+  const parsed = typeof value === "number" ? value : Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatInr(value: number | string | null | undefined): string {
+  return inrFormatter.format(toFiniteNumber(value));
+}
+
+function formatIndianDate(dateValue: string): string {
+  const parts = dateValue.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
+    return dateValue;
+  }
+  const [year, month, day] = parts;
+  return indianDateFormatter.format(new Date(Date.UTC(year, month - 1, day)));
+}
+
+function getContributionGoalName(
+  relation: ContributionRow["savings_goals"]
+): string {
+  if (Array.isArray(relation)) {
+    return relation[0]?.name ?? "Savings goal";
+  }
+  return relation?.name ?? "Savings goal";
+}
+
+function formatStatusLabel(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+export default async function Home() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  if (error || !user) {
+    redirect("/login");
+  }
+
+  let goals: SavingsGoalProgress[] = [];
+  let hasSavingsError = false;
+
+  try {
+    const { data, error: goalsError } = await supabase
+      .from("savings_goals_with_progress")
+      .select(
+        "id, name, description, category, target_amount, currency_code, target_date, status, saved_amount, remaining_amount, progress_percent, is_target_reached, contribution_count, last_contribution_date, created_at"
+      )
+      .neq("status", "archived")
+      .order("created_at", { ascending: false });
+
+    if (goalsError) {
+      hasSavingsError = true;
+    } else {
+      goals = (data ?? []) as SavingsGoalProgress[];
+    }
+  } catch {
+    hasSavingsError = true;
+  }
+
+  const totalSaved = goals.reduce(
+    (sum, goal) => sum + toFiniteNumber(goal.saved_amount),
+    0
+  );
+  const activeGoalsCount = goals.filter(
+    (goal) => goal.status === "active"
+  ).length;
+
+  let contributions: ContributionRow[] = [];
+  let hasContributionsError = false;
+
+  try {
+    const { data, error: contributionsError } = await supabase
+      .from("savings_contributions")
+      .select(
+        "id, goal_id, amount, contribution_date, note, created_at, savings_goals(name)"
+      )
+      .order("contribution_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(20);
+
+    if (contributionsError) {
+      hasContributionsError = true;
+    } else {
+      contributions = (data ?? []) as ContributionRow[];
+    }
+  } catch {
+    hasContributionsError = true;
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="min-h-svh bg-[#FAF7F0] text-[#12261D]">
+      <header className="sticky top-0 z-10 border-b border-[#DCE8DF] bg-[#FFFDF8]/90 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#14452F] text-[#E6F5EC] shadow-sm">
+              <Sprout className="size-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-bold tracking-tight text-[#14452F]">
+                  MicroSave
+                </span>
+              </div>
+              <p className="text-xs font-medium text-[#476657]">
+                Save small. Grow steadily.
+              </p>
+            </div>
+          </div>
+
+          <nav
+            aria-label="Dashboard sections"
+            className="flex flex-wrap items-center gap-2 text-sm"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <a
+              href="#savings-overview"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              Savings Overview
+            </a>
+            <a
+              href="#savings-goals"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              My Savings Goals
+            </a>
+            <a
+              href="#financial-literacy"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              Financial Literacy
+            </a>
+          </nav>
         </div>
+      </header>
+
+      <main className="mx-auto grid max-w-6xl gap-10 px-4 py-8 sm:px-6 sm:py-10">
+        <section className="rounded-2xl border border-[#CFE3D5] bg-gradient-to-br from-[#14452F] via-[#1A563B] to-[#236B4A] p-6 text-[#FAF7F0] shadow-sm sm:p-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold tracking-wider text-[#B6E8CA] uppercase">
+                Personal Finance Dashboard
+              </p>
+              <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">
+                Welcome back to MicroSave
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-[#E3F3EA]">
+                Track small everyday deposits in ₹, stay on top of your savings
+                goals, and build lasting money habits one step at a time.
+              </p>
+            </div>
+            <div className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-[#E9F7EF] backdrop-blur-sm sm:self-center">
+              <PiggyBank className="size-4 text-[#B6E8CA]" aria-hidden="true" />
+              <span>Savings synced · Literacy previews</span>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="savings-overview"
+          aria-labelledby="savings-overview-heading"
+          className="grid gap-4"
+        >
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="savings-overview-heading"
+                className="text-xl font-semibold tracking-tight text-[#14452F]"
+              >
+                Savings Overview
+              </h2>
+              <p className="text-sm text-[#4D6B5C]">
+                A quick snapshot of your savings progress in Indian Rupees (₹).
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-[#C8E4D3] bg-[#EBF7F0] p-5 shadow-sm transition-shadow hover:shadow-md">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-[#22523B]">
+                  Total Saved
+                </p>
+                <div className="flex size-9 items-center justify-center rounded-xl bg-[#14452F] text-[#E8F7EE]">
+                  <Wallet className="size-4" aria-hidden="true" />
+                </div>
+              </div>
+              <p className="mt-4 text-3xl font-bold tracking-tight text-[#14452F]">
+                {hasSavingsError ? "—" : formatInr(totalSaved)}
+              </p>
+              <p className="mt-1.5 text-xs text-[#476657]">
+                {hasSavingsError
+                  ? "Unavailable right now"
+                  : "Across your non-archived goals"}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#E5DEC9] bg-[#F6F0E2] p-5 shadow-sm transition-shadow hover:shadow-md">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-[#4A4330]">
+                  Active Goals
+                </p>
+                <div className="flex size-9 items-center justify-center rounded-xl bg-[#276749] text-[#FAF7F0]">
+                  <Target className="size-4" aria-hidden="true" />
+                </div>
+              </div>
+              <p className="mt-4 text-3xl font-bold tracking-tight text-[#1E3B2B]">
+                {hasSavingsError ? "—" : activeGoalsCount}
+              </p>
+              <p className="mt-1.5 text-xs text-[#6B624B]">
+                {hasSavingsError
+                  ? "Unavailable right now"
+                  : "Currently in progress"}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#D1E3D8] bg-[#FFFDF8] p-5 shadow-sm transition-shadow hover:shadow-md">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-[#2C5440]">
+                  Completed Lessons
+                </p>
+                <div className="flex size-9 items-center justify-center rounded-xl bg-[#D9F2E4] text-[#14452F]">
+                  <BookOpen className="size-4" aria-hidden="true" />
+                </div>
+              </div>
+              <p className="mt-4 text-3xl font-bold tracking-tight text-[#14452F]">
+                0
+              </p>
+              <p className="mt-1.5 text-xs text-[#4D6B5C]">
+                Sample placeholder — not connected to real data
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="savings-goals"
+          aria-labelledby="savings-goals-heading"
+          className="grid gap-4"
+        >
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="savings-goals-heading"
+                className="text-xl font-semibold tracking-tight text-[#14452F]"
+              >
+                My Savings Goals
+              </h2>
+              <p className="text-sm text-[#4D6B5C]">
+                Organize your ₹ targets into clear, achievable milestones.
+              </p>
+            </div>
+            {!hasSavingsError ? (
+              <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
+                {goals.length} {goals.length === 1 ? "goal" : "goals"}
+              </span>
+            ) : null}
+          </div>
+
+          {!hasSavingsError ? <CreateGoalForm /> : null}
+
+          {hasSavingsError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-2xl border border-[#E7C6C2] bg-[#FDF4F3] p-5 text-[#7A2E26] shadow-sm"
+            >
+              <AlertCircle
+                className="mt-0.5 size-5 shrink-0"
+                aria-hidden="true"
+              />
+              <div>
+                <h3 className="text-sm font-semibold">
+                  We couldn&apos;t load your savings goals right now
+                </h3>
+                <p className="mt-1 text-sm text-[#8F3F36]">
+                  Please refresh the page in a moment to try again.
+                </p>
+              </div>
+            </div>
+          ) : goals.length === 0 ? (
+            <div className="rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-8 text-center shadow-sm">
+              <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#14452F]">
+                <Target className="size-5" aria-hidden="true" />
+              </div>
+              <h3 className="mt-4 text-base font-semibold text-[#14452F]">
+                You haven&apos;t created a savings goal yet.
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-[#4D6B5C]">
+                When you add a goal, your saved amount in ₹ and progress toward
+                your target will appear right here.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {goals.map((goal) => {
+                const progress = Math.min(
+                  Math.max(toFiniteNumber(goal.progress_percent), 0),
+                  100
+                );
+                return (
+                  <article
+                    key={goal.id}
+                    className="flex flex-col justify-between rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5 shadow-sm transition-shadow hover:shadow-md"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E4F5EB] text-[#14452F]">
+                          <Target className="size-5" aria-hidden="true" />
+                        </div>
+                        <span className="rounded-full bg-[#EBF7F0] px-2.5 py-0.5 text-[11px] font-medium text-[#1B5E3E]">
+                          {formatStatusLabel(goal.status)}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-4 text-base font-semibold text-[#14452F]">
+                        {goal.name}
+                      </h3>
+                      {goal.description ? (
+                        <p className="mt-1 line-clamp-2 text-xs text-[#4D6B5C]">
+                          {goal.description}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-xs capitalize text-[#4D6B5C]">
+                          {goal.category} goal
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="mt-5">
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                        <div className="flex items-baseline justify-between gap-1">
+                          <dt className="text-[#597767]">Saved</dt>
+                          <dd className="font-semibold text-[#14452F]">
+                            {formatInr(goal.saved_amount)}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1">
+                          <dt className="text-[#597767]">Target</dt>
+                          <dd className="font-medium text-[#22523B]">
+                            {formatInr(goal.target_amount)}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1">
+                          <dt className="text-[#597767]">Remaining</dt>
+                          <dd className="font-medium text-[#22523B]">
+                            {formatInr(goal.remaining_amount)}
+                          </dd>
+                        </div>
+                        <div className="flex items-baseline justify-between gap-1">
+                          <dt className="text-[#597767]">Progress</dt>
+                          <dd className="font-semibold text-[#1B5E3E]">
+                            {Math.round(progress)}%
+                          </dd>
+                        </div>
+                      </dl>
+                      <div
+                        role="progressbar"
+                        aria-label={`${goal.name} savings progress`}
+                        aria-valuenow={Math.round(progress)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[#E3EFE8]"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[#1B5E3E]"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+
+                      {goal.status === "active" ? (
+                        <RecordDepositForm
+                          goalId={goal.id}
+                          goalName={goal.name}
+                        />
+                      ) : null}
+
+                      <EditGoalForm
+                        goal={{
+                          id: goal.id,
+                          name: goal.name,
+                          target_amount: toFiniteNumber(goal.target_amount),
+                          category: goal.category,
+                          target_date: goal.target_date,
+                          description: goal.description,
+                        }}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section
+          id="recent-deposits"
+          aria-labelledby="recent-deposits-heading"
+          className="grid gap-4"
+        >
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="recent-deposits-heading"
+                className="text-xl font-semibold tracking-tight text-[#14452F]"
+              >
+                Recent Deposits
+              </h2>
+              <p className="text-sm text-[#4D6B5C]">
+                A log of your latest recorded savings contributions.
+              </p>
+            </div>
+            <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
+              Showing 20 most recent deposits
+            </span>
+          </div>
+
+          {hasContributionsError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-2xl border border-[#E7C6C2] bg-[#FDF4F3] p-5 text-[#7A2E26] shadow-sm"
+            >
+              <AlertCircle
+                className="mt-0.5 size-5 shrink-0"
+                aria-hidden="true"
+              />
+              <div>
+                <h3 className="text-sm font-semibold">
+                  We couldn&apos;t load your recent deposits right now
+                </h3>
+                <p className="mt-1 text-sm text-[#8F3F36]">
+                  Please refresh the page in a moment to try again.
+                </p>
+              </div>
+            </div>
+          ) : contributions.length === 0 ? (
+            <div className="rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-8 text-center shadow-sm">
+              <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#14452F]">
+                <History className="size-5" aria-hidden="true" />
+              </div>
+              <h3 className="mt-4 text-base font-semibold text-[#14452F]">
+                No deposits recorded yet.
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-[#4D6B5C]">
+                Once you add a deposit to an active savings goal, your
+                contribution history will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#E8F0EB] rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] shadow-sm">
+              {contributions.map((contribution) => (
+                <div
+                  key={contribution.id}
+                  className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#1B5E3E]">
+                      <History className="size-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-[#14452F]">
+                        {getContributionGoalName(contribution.savings_goals)}
+                      </p>
+                      <p className="text-xs text-[#597767]">
+                        {formatIndianDate(contribution.contribution_date)}
+                      </p>
+                      {contribution.note ? (
+                        <p className="mt-1 text-xs text-[#4D6B5C]">
+                          {contribution.note}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <p className="text-sm font-semibold text-[#14452F] sm:text-right">
+                    +{formatInr(contribution.amount)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section
+          id="financial-literacy"
+          aria-labelledby="financial-literacy-heading"
+          className="grid gap-4"
+        >
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="financial-literacy-heading"
+                className="text-xl font-semibold tracking-tight text-[#14452F]"
+              >
+                Financial Literacy
+              </h2>
+              <p className="text-sm text-[#4D6B5C]">
+                Bite-sized guides to help you save small and grow steadily.
+              </p>
+            </div>
+            <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
+              Lesson previews — placeholder content
+            </span>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            {LITERACY_LESSONS.map((lesson) => {
+              const Icon = lesson.icon;
+              return (
+                <article
+                  key={lesson.title}
+                  className="flex flex-col justify-between rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5 shadow-sm transition-shadow hover:shadow-md"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex size-9 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#1B5E3E]">
+                        <Icon className="size-4" aria-hidden="true" />
+                      </div>
+                      <span className="rounded-full bg-[#EBF7F0] px-2.5 py-0.5 text-xs font-medium text-[#1B5E3E]">
+                        {lesson.duration}
+                      </span>
+                    </div>
+
+                    <h3 className="mt-4 text-base font-semibold text-[#14452F]">
+                      {lesson.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[#4D6B5C]">
+                      {lesson.summary}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex items-center gap-1.5 text-xs font-medium text-[#1B5E3E]">
+                    <span>Coming soon</span>
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       </main>
     </div>
   );
