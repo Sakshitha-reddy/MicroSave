@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import {
   AlertCircle,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { CreateGoalForm } from "@/components/goals/create-goal-form";
 import { EditGoalForm } from "@/components/goals/edit-goal-form";
+import { GoalStatusActions } from "@/components/goals/goal-status-actions";
 import { RecordDepositForm } from "@/components/goals/record-deposit-form";
 import { createClient } from "@/lib/supabase/server";
 
@@ -112,7 +114,43 @@ function formatStatusLabel(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
-export default async function Home() {
+function DashboardFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      aria-label="Loading savings dashboard"
+      className="grid gap-10"
+    >
+      <section className="grid gap-4">
+        <div className="grid gap-1">
+          <div className="h-6 w-44 animate-pulse rounded-lg bg-[#E3EFE8]" />
+          <div className="h-4 w-72 animate-pulse rounded-lg bg-[#EBF3EE]" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="h-32 animate-pulse rounded-2xl border border-[#C8E4D3] bg-[#EBF7F0]/70 p-5" />
+          <div className="h-32 animate-pulse rounded-2xl border border-[#E5DEC9] bg-[#F6F0E2]/70 p-5" />
+          <div className="h-32 animate-pulse rounded-2xl border border-[#D1E3D8] bg-[#FFFDF8] p-5" />
+        </div>
+      </section>
+
+      <section className="grid gap-4">
+        <div className="grid gap-1">
+          <div className="h-6 w-44 animate-pulse rounded-lg bg-[#E3EFE8]" />
+          <div className="h-4 w-64 animate-pulse rounded-lg bg-[#EBF3EE]" />
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="h-56 animate-pulse rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5" />
+          <div className="h-56 animate-pulse rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5" />
+          <div className="h-56 animate-pulse rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5" />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+async function DashboardData() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -124,6 +162,7 @@ export default async function Home() {
   }
 
   let goals: SavingsGoalProgress[] = [];
+  let archivedGoals: SavingsGoalProgress[] = [];
   let hasSavingsError = false;
 
   try {
@@ -132,13 +171,14 @@ export default async function Home() {
       .select(
         "id, name, description, category, target_amount, currency_code, target_date, status, saved_amount, remaining_amount, progress_percent, is_target_reached, contribution_count, last_contribution_date, created_at"
       )
-      .neq("status", "archived")
       .order("created_at", { ascending: false });
 
     if (goalsError) {
       hasSavingsError = true;
     } else {
-      goals = (data ?? []) as SavingsGoalProgress[];
+      const allGoals = (data ?? []) as SavingsGoalProgress[];
+      goals = allGoals.filter((goal) => goal.status !== "archived");
+      archivedGoals = allGoals.filter((goal) => goal.status === "archived");
     }
   } catch {
     hasSavingsError = true;
@@ -175,72 +215,7 @@ export default async function Home() {
   }
 
   return (
-    <div className="min-h-svh bg-[#FAF7F0] text-[#12261D]">
-      <header className="sticky top-0 z-10 border-b border-[#DCE8DF] bg-[#FFFDF8]/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#14452F] text-[#E6F5EC] shadow-sm">
-              <Sprout className="size-5" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-bold tracking-tight text-[#14452F]">
-                  MicroSave
-                </span>
-              </div>
-              <p className="text-xs font-medium text-[#476657]">
-                Save small. Grow steadily.
-              </p>
-            </div>
-          </div>
-
-          <nav
-            aria-label="Dashboard sections"
-            className="flex flex-wrap items-center gap-2 text-sm"
-          >
-            <a
-              href="#savings-overview"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
-            >
-              Savings Overview
-            </a>
-            <a
-              href="#savings-goals"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
-            >
-              My Savings Goals
-            </a>
-            <a
-              href="#financial-literacy"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
-            >
-              Financial Literacy
-            </a>
-          </nav>
-        </div>
-      </header>
-
-      <main className="mx-auto grid max-w-6xl gap-10 px-4 py-8 sm:px-6 sm:py-10">
-        <section className="rounded-2xl border border-[#CFE3D5] bg-gradient-to-br from-[#14452F] via-[#1A563B] to-[#236B4A] p-6 text-[#FAF7F0] shadow-sm sm:p-8">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold tracking-wider text-[#B6E8CA] uppercase">
-                Personal Finance Dashboard
-              </p>
-              <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">
-                Welcome back to MicroSave
-              </h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#E3F3EA]">
-                Track small everyday deposits in ₹, stay on top of your savings
-                goals, and build lasting money habits one step at a time.
-              </p>
-            </div>
-            <div className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-[#E9F7EF] backdrop-blur-sm sm:self-center">
-              <PiggyBank className="size-4 text-[#B6E8CA]" aria-hidden="true" />
-              <span>Savings synced · Literacy previews</span>
-            </div>
-          </div>
-        </section>
+    <>
 
         <section
           id="savings-overview"
@@ -470,6 +445,12 @@ export default async function Home() {
                           description: goal.description,
                         }}
                       />
+
+                      <GoalStatusActions
+                        goalId={goal.id}
+                        goalName={goal.name}
+                        status={goal.status}
+                      />
                     </div>
                   </article>
                 );
@@ -477,6 +458,99 @@ export default async function Home() {
             </div>
           )}
         </section>
+
+        {!hasSavingsError && archivedGoals.length > 0 ? (
+          <section
+            id="archived-goals"
+            aria-labelledby="archived-goals-heading"
+            className="grid gap-3"
+          >
+            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2
+                  id="archived-goals-heading"
+                  className="text-lg font-semibold tracking-tight text-[#14452F]"
+                >
+                  Archived Savings Goals
+                </h2>
+                <p className="text-xs text-[#4D6B5C]">
+                  Contribution history is preserved. Unarchive a goal to restore
+                  it to your active dashboard.
+                </p>
+              </div>
+              <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
+                {archivedGoals.length} archived
+              </span>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              {archivedGoals.map((goal) => {
+                const progress = Math.min(
+                  Math.max(toFiniteNumber(goal.progress_percent), 0),
+                  100
+                );
+                return (
+                  <article
+                    key={goal.id}
+                    className="flex flex-col justify-between rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8]/80 p-4 shadow-sm"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-[#14452F]">
+                          {goal.name}
+                        </h3>
+                        <span className="shrink-0 rounded-full bg-[#EFECE3] px-2 py-0.5 text-[11px] font-medium text-[#5A523E]">
+                          {formatStatusLabel(goal.status)}
+                        </span>
+                      </div>
+
+                      <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                        <div>
+                          <dt className="text-[#597767]">Saved</dt>
+                          <dd className="font-semibold text-[#14452F]">
+                            {formatInr(goal.saved_amount)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[#597767]">Target</dt>
+                          <dd className="font-medium text-[#22523B]">
+                            {formatInr(goal.target_amount)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[#597767]">Progress</dt>
+                          <dd className="font-semibold text-[#1B5E3E]">
+                            {Math.round(progress)}%
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div
+                        role="progressbar"
+                        aria-label={`${goal.name} savings progress`}
+                        aria-valuenow={Math.round(progress)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E3EFE8]"
+                      >
+                        <div
+                          className="h-full rounded-full bg-[#4A7C62]"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <GoalStatusActions
+                      goalId={goal.id}
+                      goalName={goal.name}
+                      status={goal.status}
+                    />
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
 
         <section
           id="recent-deposits"
@@ -565,6 +639,82 @@ export default async function Home() {
             </div>
           )}
         </section>
+    </>
+  );
+}
+
+export default function Home() {
+  return (
+    <div className="min-h-svh bg-[#FAF7F0] text-[#12261D]">
+      <header className="sticky top-0 z-10 border-b border-[#DCE8DF] bg-[#FFFDF8]/90 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#14452F] text-[#E6F5EC] shadow-sm">
+              <Sprout className="size-5" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-lg font-bold tracking-tight text-[#14452F]">
+                  MicroSave
+                </span>
+              </div>
+              <p className="text-xs font-medium text-[#476657]">
+                Save small. Grow steadily.
+              </p>
+            </div>
+          </div>
+
+          <nav
+            aria-label="Dashboard sections"
+            className="flex flex-wrap items-center gap-2 text-sm"
+          >
+            <a
+              href="#savings-overview"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              Savings Overview
+            </a>
+            <a
+              href="#savings-goals"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              My Savings Goals
+            </a>
+            <a
+              href="#financial-literacy"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              Financial Literacy
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto grid max-w-6xl gap-10 px-4 py-8 sm:px-6 sm:py-10">
+        <section className="rounded-2xl border border-[#CFE3D5] bg-gradient-to-br from-[#14452F] via-[#1A563B] to-[#236B4A] p-6 text-[#FAF7F0] shadow-sm sm:p-8">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold tracking-wider text-[#B6E8CA] uppercase">
+                Personal Finance Dashboard
+              </p>
+              <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">
+                Welcome back to MicroSave
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-[#E3F3EA]">
+                Track small everyday deposits in ₹, stay on top of your savings
+                goals, and build lasting money habits one step at a time.
+              </p>
+            </div>
+            <div className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-[#E9F7EF] backdrop-blur-sm sm:self-center">
+              <PiggyBank className="size-4 text-[#B6E8CA]" aria-hidden="true" />
+              <span>Savings synced · Literacy previews</span>
+            </div>
+          </div>
+        </section>
+
+        <Suspense fallback={<DashboardFallback />}>
+          <DashboardData />
+        </Suspense>
 
         <section
           id="financial-literacy"

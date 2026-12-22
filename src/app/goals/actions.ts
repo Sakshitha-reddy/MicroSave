@@ -490,3 +490,125 @@ export async function updateSavingsGoal(
     };
   }
 }
+
+const GOAL_STATUS_VALUES = ["active", "paused", "archived"] as const;
+
+const setGoalStatusSchema = z.object({
+  goalId: z.string().trim().uuid("Invalid savings goal."),
+  status: z.enum(GOAL_STATUS_VALUES, {
+    message: "Please select a valid goal status.",
+  }),
+});
+
+export type SetGoalStatusFieldErrors = {
+  goalId?: string[];
+  status?: string[];
+};
+
+export type SetGoalStatusActionState = {
+  status: "idle" | "error" | "success";
+  message: string;
+  fieldErrors?: SetGoalStatusFieldErrors;
+};
+
+export async function setSavingsGoalStatus(
+  _prevState: SetGoalStatusActionState,
+  formData: FormData
+): Promise<SetGoalStatusActionState> {
+  const rawGoalId = formData.get("goalId");
+  const rawStatus = formData.get("status");
+
+  const parsed = setGoalStatusSchema.safeParse({
+    goalId: typeof rawGoalId === "string" ? rawGoalId : "",
+    status: typeof rawStatus === "string" ? rawStatus : "",
+  });
+
+  if (!parsed.success) {
+    const flattened = z.flattenError(parsed.error);
+    return {
+      status: "error",
+      message: "Invalid goal status request.",
+      fieldErrors: {
+        goalId: flattened.fieldErrors.goalId,
+        status: flattened.fieldErrors.status,
+      },
+    };
+  }
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        status: "error",
+        message: "Please log in to update a savings goal.",
+      };
+    }
+
+    const { error: rpcError } = await supabase.rpc(
+      "set_savings_goal_status",
+      {
+        p_goal_id: parsed.data.goalId,
+        p_status: parsed.data.status,
+      }
+    );
+
+    if (rpcError) {
+      if (rpcError.code === "42501") {
+        return {
+          status: "error",
+          message: "Please log in to update a savings goal.",
+        };
+      }
+
+      if (rpcError.code === "P0002") {
+        return {
+          status: "error",
+          message: "We could not find that savings goal.",
+        };
+      }
+
+      if (rpcError.code === "22023") {
+        return {
+          status: "error",
+          message:
+            parsed.data.status === "paused"
+              ? "Completed or archived goals cannot be paused."
+              : "This goal status change is not allowed right now.",
+        };
+      }
+
+      return {
+        status: "error",
+        message:
+          "We could not update your savings goal status right now. Please try again.",
+      };
+    }
+
+    revalidatePath("/");
+
+    const successMessages: Record<
+      (typeof GOAL_STATUS_VALUES)[number],
+      string
+    > = {
+      paused: "Goal paused.",
+      active: "Goal resumed.",
+      archived: "Goal archived.",
+    };
+
+    return {
+      status: "success",
+      message: successMessages[parsed.data.status],
+    };
+  } catch {
+    return {
+      status: "error",
+      message:
+        "Unable to reach the savings service right now. Please try again later.",
+    };
+  }
+}
