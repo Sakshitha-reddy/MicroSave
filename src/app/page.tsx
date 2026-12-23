@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
   AlertCircle,
@@ -6,7 +7,6 @@ import {
   BookOpen,
   History,
   PiggyBank,
-  ShieldCheck,
   Sprout,
   Target,
   Wallet,
@@ -45,29 +45,52 @@ type ContributionRow = {
   savings_goals: { name: string } | { name: string }[] | null;
 };
 
-const LITERACY_LESSONS = [
-  {
-    title: "The ₹50 Daily Habit",
-    duration: "3 min read",
-    summary:
-      "How small, consistent deposits build a reliable safety net without straining your daily budget.",
-    icon: Sprout,
-  },
-  {
-    title: "Needs vs. Wants",
-    duration: "4 min read",
-    summary:
-      "A simple way to separate essential expenses from flexible spending before you set weekly targets.",
-    icon: Wallet,
-  },
-  {
-    title: "Protecting Your Emergency Fund",
-    duration: "3 min read",
-    summary:
-      "Learn when to dip into your reserve and how to rebuild it steadily after unexpected costs.",
-    icon: ShieldCheck,
-  },
-];
+type LiteracyProgressStatus = "not_started" | "in_progress" | "completed";
+
+type LiteracyModuleRow = {
+  id: string;
+  title: string;
+  summary: string;
+  sort_order: number;
+  estimated_minutes: number;
+  passing_score: number;
+};
+
+type LiteracyProgressRow = {
+  module_id: string;
+  status: LiteracyProgressStatus;
+  last_quiz_score: number | null;
+  best_quiz_score: number | null;
+  attempts_count: number;
+  completed_at: string | null;
+};
+
+function getLiteracyStatusMeta(status: LiteracyProgressStatus): {
+  label: string;
+  actionLabel: string;
+  badgeClassName: string;
+} {
+  switch (status) {
+    case "completed":
+      return {
+        label: "Completed",
+        actionLabel: "Review & retake",
+        badgeClassName: "bg-[#D9F2E4] text-[#14452F] border-[#B4DFC7]",
+      };
+    case "in_progress":
+      return {
+        label: "In progress",
+        actionLabel: "Continue lesson",
+        badgeClassName: "bg-[#FDF3D7] text-[#6B4E16] border-[#EAD39C]",
+      };
+    default:
+      return {
+        label: "Not started",
+        actionLabel: "Start lesson",
+        badgeClassName: "bg-[#F2F6F4] text-[#4D6B5C] border-[#D7E6DC]",
+      };
+  }
+}
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -214,6 +237,41 @@ async function DashboardData() {
     hasContributionsError = true;
   }
 
+  let literacyModules: LiteracyModuleRow[] = [];
+  const literacyProgressByModule = new Map<string, LiteracyProgressRow>();
+  let hasLiteracyError = false;
+
+  try {
+    const [modulesResult, progressResult] = await Promise.all([
+      supabase
+        .from("literacy_modules")
+        .select(
+          "id, title, summary, sort_order, estimated_minutes, passing_score"
+        )
+        .order("sort_order", { ascending: true }),
+      supabase
+        .from("financial_literacy_progress")
+        .select(
+          "module_id, status, last_quiz_score, best_quiz_score, attempts_count, completed_at"
+        ),
+    ]);
+
+    if (modulesResult.error || progressResult.error) {
+      hasLiteracyError = true;
+    } else {
+      literacyModules = (modulesResult.data ?? []) as LiteracyModuleRow[];
+      for (const row of (progressResult.data ?? []) as LiteracyProgressRow[]) {
+        literacyProgressByModule.set(row.module_id, row);
+      }
+    }
+  } catch {
+    hasLiteracyError = true;
+  }
+
+  const completedLessonsCount = literacyModules.filter(
+    (mod) => literacyProgressByModule.get(mod.id)?.status === "completed"
+  ).length;
+
   return (
     <>
 
@@ -285,10 +343,12 @@ async function DashboardData() {
                 </div>
               </div>
               <p className="mt-4 text-3xl font-bold tracking-tight text-[#14452F]">
-                0
+                {hasLiteracyError ? "—" : completedLessonsCount}
               </p>
               <p className="mt-1.5 text-xs text-[#4D6B5C]">
-                Sample placeholder — not connected to real data
+                {hasLiteracyError
+                  ? "Unavailable right now"
+                  : `Of ${literacyModules.length} published ${literacyModules.length === 1 ? "lesson" : "lessons"}`}
               </p>
             </div>
           </div>
@@ -639,6 +699,125 @@ async function DashboardData() {
             </div>
           )}
         </section>
+
+        <section
+          id="financial-literacy"
+          aria-labelledby="financial-literacy-heading"
+          className="grid gap-4"
+        >
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id="financial-literacy-heading"
+                className="text-xl font-semibold tracking-tight text-[#14452F]"
+              >
+                Financial Literacy
+              </h2>
+              <p className="text-sm text-[#4D6B5C]">
+                Bite-sized guides to help you save small and grow steadily.
+              </p>
+            </div>
+            {!hasLiteracyError ? (
+              <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
+                {completedLessonsCount} of {literacyModules.length} completed
+              </span>
+            ) : null}
+          </div>
+
+          {hasLiteracyError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-2xl border border-[#E7C6C2] bg-[#FDF4F3] p-5 text-[#7A2E26] shadow-sm"
+            >
+              <AlertCircle
+                className="mt-0.5 size-5 shrink-0"
+                aria-hidden="true"
+              />
+              <div>
+                <h3 className="text-sm font-semibold">
+                  We couldn&apos;t load your financial literacy lessons right
+                  now
+                </h3>
+                <p className="mt-1 text-sm text-[#8F3F36]">
+                  Please refresh the page in a moment to try again.
+                </p>
+              </div>
+            </div>
+          ) : literacyModules.length === 0 ? (
+            <div className="rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-8 text-center shadow-sm">
+              <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#14452F]">
+                <BookOpen className="size-5" aria-hidden="true" />
+              </div>
+              <h3 className="mt-4 text-base font-semibold text-[#14452F]">
+                No financial literacy lessons are published yet.
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-[#4D6B5C]">
+                Published lessons and your quiz progress will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {literacyModules.map((mod) => {
+                const progress = literacyProgressByModule.get(mod.id);
+                const status: LiteracyProgressStatus =
+                  progress?.status ?? "not_started";
+                const statusMeta = getLiteracyStatusMeta(status);
+
+                return (
+                  <Link
+                    key={mod.id}
+                    href={`/literacy/${mod.id}`}
+                    className="group flex flex-col justify-between rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5 shadow-sm transition-all hover:border-[#9ECBAE] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14452F] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF7F0]"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex size-9 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#1B5E3E]">
+                          <BookOpen className="size-4" aria-hidden="true" />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          <span className="rounded-full bg-[#EBF7F0] px-2.5 py-0.5 text-xs font-medium text-[#1B5E3E]">
+                            {mod.estimated_minutes} min read
+                          </span>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusMeta.badgeClassName}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </div>
+                      </div>
+
+                      <h3 className="mt-4 text-base font-semibold text-[#14452F]">
+                        {mod.title}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-[#4D6B5C]">
+                        {mod.summary}
+                      </p>
+                    </div>
+
+                    <div className="mt-5 grid gap-2.5 border-t border-[#E8F0EB] pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4D6B5C]">
+                        <span>Pass score: {mod.passing_score}%</span>
+                        <span className="font-medium text-[#1B5E3E]">
+                          {progress && progress.attempts_count > 0
+                            ? `Best: ${progress.best_quiz_score ?? 0}% · ${progress.attempts_count} ${progress.attempts_count === 1 ? "attempt" : "attempts"}`
+                            : "Not attempted yet"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#14452F] group-hover:text-[#1B5E3E]">
+                        <span>{statusMeta.actionLabel}</span>
+                        <ArrowRight
+                          className="size-3.5 transition-transform group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </section>
     </>
   );
 }
@@ -707,7 +886,7 @@ export default function Home() {
             </div>
             <div className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-[#E9F7EF] backdrop-blur-sm sm:self-center">
               <PiggyBank className="size-4 text-[#B6E8CA]" aria-hidden="true" />
-              <span>Savings synced · Literacy previews</span>
+              <span>Savings &amp; literacy synced</span>
             </div>
           </div>
         </section>
@@ -715,64 +894,6 @@ export default function Home() {
         <Suspense fallback={<DashboardFallback />}>
           <DashboardData />
         </Suspense>
-
-        <section
-          id="financial-literacy"
-          aria-labelledby="financial-literacy-heading"
-          className="grid gap-4"
-        >
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2
-                id="financial-literacy-heading"
-                className="text-xl font-semibold tracking-tight text-[#14452F]"
-              >
-                Financial Literacy
-              </h2>
-              <p className="text-sm text-[#4D6B5C]">
-                Bite-sized guides to help you save small and grow steadily.
-              </p>
-            </div>
-            <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
-              Lesson previews — placeholder content
-            </span>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            {LITERACY_LESSONS.map((lesson) => {
-              const Icon = lesson.icon;
-              return (
-                <article
-                  key={lesson.title}
-                  className="flex flex-col justify-between rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5 shadow-sm transition-shadow hover:shadow-md"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex size-9 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#1B5E3E]">
-                        <Icon className="size-4" aria-hidden="true" />
-                      </div>
-                      <span className="rounded-full bg-[#EBF7F0] px-2.5 py-0.5 text-xs font-medium text-[#1B5E3E]">
-                        {lesson.duration}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-4 text-base font-semibold text-[#14452F]">
-                      {lesson.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-[#4D6B5C]">
-                      {lesson.summary}
-                    </p>
-                  </div>
-
-                  <div className="mt-5 flex items-center gap-1.5 text-xs font-medium text-[#1B5E3E]">
-                    <span>Coming soon</span>
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
       </main>
     </div>
   );
