@@ -15,7 +15,9 @@ import { CreateGoalForm } from "@/components/goals/create-goal-form";
 import { EditGoalForm } from "@/components/goals/edit-goal-form";
 import { GoalStatusActions } from "@/components/goals/goal-status-actions";
 import { RecordDepositForm } from "@/components/goals/record-deposit-form";
+import { MonthlyTargetCard } from "@/components/analytics/monthly-target-card";
 import { SavingsAnalytics } from "@/components/analytics/savings-analytics";
+import { CoachCard } from "@/components/coach/coach-card";
 import { calculateSavingsAnalytics } from "@/lib/analytics/savings";
 import { createClient } from "@/lib/supabase/server";
 
@@ -184,6 +186,31 @@ async function DashboardData() {
 
   if (error || !user) {
     redirect("/login");
+  }
+
+  let monthlySavingsTarget: number | null = null;
+  let hasProfileError = false;
+
+  try {
+    const { data: profileData, error: profileError } = await supabase
+      .from("profiles")
+      .select("monthly_savings_target")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (profileError) {
+      hasProfileError = true;
+    } else if (
+      profileData?.monthly_savings_target !== null &&
+      profileData?.monthly_savings_target !== undefined
+    ) {
+      const parsedTarget = Number(profileData.monthly_savings_target);
+      monthlySavingsTarget = Number.isFinite(parsedTarget)
+        ? parsedTarget
+        : null;
+    }
+  } catch {
+    hasProfileError = true;
   }
 
   let allGoals: SavingsGoalProgress[] = [];
@@ -400,6 +427,15 @@ async function DashboardData() {
         ) : (
           <SavingsAnalytics analytics={savingsAnalytics} />
         )}
+
+        <MonthlyTargetCard
+          monthlyTarget={monthlySavingsTarget}
+          currentMonthTotal={savingsAnalytics.monthOverMonth.currentMonthTotal}
+          hasProfileError={hasProfileError}
+          hasContributionsError={hasContributionsError}
+        />
+
+        <CoachCard />
 
         <section
           id="savings-goals"
@@ -905,6 +941,12 @@ export default function Home() {
               className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
             >
               Analytics
+            </a>
+            <a
+              href="#microsave-coach"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              Coach
             </a>
             <a
               href="#savings-goals"
