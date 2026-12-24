@@ -15,6 +15,8 @@ import { CreateGoalForm } from "@/components/goals/create-goal-form";
 import { EditGoalForm } from "@/components/goals/edit-goal-form";
 import { GoalStatusActions } from "@/components/goals/goal-status-actions";
 import { RecordDepositForm } from "@/components/goals/record-deposit-form";
+import { SavingsAnalytics } from "@/components/analytics/savings-analytics";
+import { calculateSavingsAnalytics } from "@/lib/analytics/savings";
 import { createClient } from "@/lib/supabase/server";
 
 type SavingsGoalProgress = {
@@ -184,6 +186,7 @@ async function DashboardData() {
     redirect("/login");
   }
 
+  let allGoals: SavingsGoalProgress[] = [];
   let goals: SavingsGoalProgress[] = [];
   let archivedGoals: SavingsGoalProgress[] = [];
   let hasSavingsError = false;
@@ -199,7 +202,7 @@ async function DashboardData() {
     if (goalsError) {
       hasSavingsError = true;
     } else {
-      const allGoals = (data ?? []) as SavingsGoalProgress[];
+      allGoals = (data ?? []) as SavingsGoalProgress[];
       goals = allGoals.filter((goal) => goal.status !== "archived");
       archivedGoals = allGoals.filter((goal) => goal.status === "archived");
     }
@@ -215,7 +218,7 @@ async function DashboardData() {
     (goal) => goal.status === "active"
   ).length;
 
-  let contributions: ContributionRow[] = [];
+  let allContributions: ContributionRow[] = [];
   let hasContributionsError = false;
 
   try {
@@ -225,17 +228,22 @@ async function DashboardData() {
         "id, goal_id, amount, contribution_date, note, created_at, savings_goals(name)"
       )
       .order("contribution_date", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(20);
+      .order("created_at", { ascending: false });
 
     if (contributionsError) {
       hasContributionsError = true;
     } else {
-      contributions = (data ?? []) as ContributionRow[];
+      allContributions = (data ?? []) as ContributionRow[];
     }
   } catch {
     hasContributionsError = true;
   }
+
+  const contributions = allContributions.slice(0, 20);
+  const savingsAnalytics = calculateSavingsAnalytics({
+    goals: allGoals,
+    contributions: allContributions,
+  });
 
   let literacyModules: LiteracyModuleRow[] = [];
   const literacyProgressByModule = new Map<string, LiteracyProgressRow>();
@@ -353,6 +361,45 @@ async function DashboardData() {
             </div>
           </div>
         </section>
+
+        {hasContributionsError ? (
+          <section
+            id="savings-analytics"
+            aria-labelledby="savings-analytics-error-heading"
+            className="grid gap-4"
+          >
+            <div>
+              <h2
+                id="savings-analytics-error-heading"
+                className="text-xl font-semibold tracking-tight text-[#14452F]"
+              >
+                Savings Analytics
+              </h2>
+              <p className="text-sm text-[#4D6B5C]">
+                Monthly momentum, goal-wise breakdown, and deposit habits in ₹.
+              </p>
+            </div>
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-2xl border border-[#E7C6C2] bg-[#FDF4F3] p-5 text-[#7A2E26] shadow-sm"
+            >
+              <AlertCircle
+                className="mt-0.5 size-5 shrink-0"
+                aria-hidden="true"
+              />
+              <div>
+                <h3 className="text-sm font-semibold">
+                  We couldn&apos;t load your savings analytics right now
+                </h3>
+                <p className="mt-1 text-sm text-[#8F3F36]">
+                  Please refresh the page in a moment to try again.
+                </p>
+              </div>
+            </div>
+          </section>
+        ) : (
+          <SavingsAnalytics analytics={savingsAnalytics} />
+        )}
 
         <section
           id="savings-goals"
@@ -852,6 +899,12 @@ export default function Home() {
               className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
             >
               Savings Overview
+            </a>
+            <a
+              href="#savings-analytics"
+              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+            >
+              Analytics
             </a>
             <a
               href="#savings-goals"
