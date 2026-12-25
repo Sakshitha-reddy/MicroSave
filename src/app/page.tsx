@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BookOpen,
   History,
+  LogOut,
   PiggyBank,
   Sprout,
   Target,
@@ -20,6 +21,7 @@ import { SavingsAnalytics } from "@/components/analytics/savings-analytics";
 import { CoachCard } from "@/components/coach/coach-card";
 import { calculateSavingsAnalytics } from "@/lib/analytics/savings";
 import { createClient } from "@/lib/supabase/server";
+import { logout } from "@/app/login/actions";
 
 type SavingsGoalProgress = {
   id: string;
@@ -926,41 +928,52 @@ export default function Home() {
             </div>
           </div>
 
-          <nav
-            aria-label="Dashboard sections"
-            className="flex flex-wrap items-center gap-2 text-sm"
-          >
-            <a
-              href="#savings-overview"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <nav
+              aria-label="Dashboard sections"
+              className="flex flex-wrap items-center gap-2"
             >
-              Savings Overview
-            </a>
-            <a
-              href="#savings-analytics"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
-            >
-              Analytics
-            </a>
-            <a
-              href="#microsave-coach"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
-            >
-              Coach
-            </a>
-            <a
-              href="#savings-goals"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
-            >
-              My Savings Goals
-            </a>
-            <a
-              href="#financial-literacy"
-              className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
-            >
-              Financial Literacy
-            </a>
-          </nav>
+              <a
+                href="#savings-overview"
+                className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+              >
+                Savings Overview
+              </a>
+              <a
+                href="#savings-analytics"
+                className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+              >
+                Analytics
+              </a>
+              <a
+                href="#microsave-coach"
+                className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+              >
+                Coach
+              </a>
+              <a
+                href="#savings-goals"
+                className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+              >
+                My Savings Goals
+              </a>
+              <a
+                href="#financial-literacy"
+                className="rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+              >
+                Financial Literacy
+              </a>
+            </nav>
+            <form action={logout}>
+              <button
+                type="submit"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#D4E4D9] bg-[#FFFDF8] px-3.5 py-1.5 font-medium text-[#1B4D36] transition-colors hover:border-[#9ECBAE] hover:bg-[#E8F7EE]"
+              >
+                <LogOut className="size-3.5" aria-hidden="true" />
+                <span>Log out</span>
+              </button>
+            </form>
+          </div>
         </div>
       </header>
 

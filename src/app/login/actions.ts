@@ -1,5 +1,7 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
@@ -109,11 +111,6 @@ export async function login(
         email: parsed.data.email,
       };
     }
-
-    return {
-      status: "success",
-      message: "You are now logged in to your MicroSave account.",
-    };
   } catch {
     return {
       status: "error",
@@ -122,4 +119,19 @@ export async function login(
       email: parsed.data.email,
     };
   }
+
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+export async function logout(): Promise<void> {
+  try {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+  } catch {
+    // Proceed to clear cached layout and redirect to login.
+  }
+
+  revalidatePath("/", "layout");
+  redirect("/login");
 }
