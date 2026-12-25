@@ -612,3 +612,94 @@ export async function setSavingsGoalStatus(
     };
   }
 }
+
+const deleteDepositSchema = z.object({
+  contributionId: z.string().trim().uuid("Invalid savings deposit."),
+});
+
+export type DeleteDepositActionState = {
+  status: "idle" | "error" | "success";
+  message: string;
+};
+
+export async function deleteSavingsDeposit(
+  _prevState: DeleteDepositActionState,
+  formData: FormData
+): Promise<DeleteDepositActionState> {
+  const rawContributionId = formData.get("contributionId");
+  const parsed = deleteDepositSchema.safeParse({
+    contributionId:
+      typeof rawContributionId === "string" ? rawContributionId : "",
+  });
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Invalid savings deposit.",
+    };
+  }
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        status: "error",
+        message: "Please log in to delete a savings deposit.",
+      };
+    }
+
+    const { error: rpcError } = await supabase.rpc(
+      "delete_savings_contribution",
+      {
+        p_contribution_id: parsed.data.contributionId,
+      }
+    );
+
+    if (rpcError) {
+      if (rpcError.code === "42501") {
+        return {
+          status: "error",
+          message: "Please log in to delete a savings deposit.",
+        };
+      }
+
+      if (rpcError.code === "P0002") {
+        return {
+          status: "error",
+          message: "We could not find that savings deposit.",
+        };
+      }
+
+      if (rpcError.code === "22023") {
+        return {
+          status: "error",
+          message: "Unarchive this goal before deleting its deposits.",
+        };
+      }
+
+      return {
+        status: "error",
+        message:
+          "We could not delete this deposit right now. Please try again.",
+      };
+    }
+
+    revalidatePath("/");
+
+    return {
+      status: "success",
+      message: "Deposit deleted.",
+    };
+  } catch {
+    return {
+      status: "error",
+      message:
+        "Unable to reach the savings service right now. Please try again later.",
+    };
+  }
+}

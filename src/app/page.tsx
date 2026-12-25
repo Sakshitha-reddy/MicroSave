@@ -13,6 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { CreateGoalForm } from "@/components/goals/create-goal-form";
+import { DeleteDepositButton } from "@/components/goals/delete-deposit-button";
 import { EditGoalForm } from "@/components/goals/edit-goal-form";
 import { GoalStatusActions } from "@/components/goals/goal-status-actions";
 import { RecordDepositForm } from "@/components/goals/record-deposit-form";
@@ -776,9 +777,18 @@ async function DashboardData() {
                     </div>
                   </div>
 
-                  <p className="text-sm font-semibold text-[#14452F] sm:text-right">
-                    +{formatInr(contribution.amount)}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+                    <p className="text-sm font-semibold text-[#14452F] sm:text-right">
+                      +{formatInr(contribution.amount)}
+                    </p>
+                    <DeleteDepositButton
+                      contributionId={contribution.id}
+                      goalName={getContributionGoalName(
+                        contribution.savings_goals
+                      )}
+                      formattedAmount={formatInr(contribution.amount)}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
