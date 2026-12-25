@@ -166,9 +166,16 @@ export function CoachCard() {
           aria-live="polite"
           className="mt-4 grid gap-2 rounded-xl border border-[#BFE3CD] bg-[#EBF7F0] p-4 text-sm text-[#14452F]"
         >
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#1B5E3E]">
-            <MessageCircle className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>Coach Reply</span>
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1B5E3E]">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Coach Reply</span>
+            </div>
+            {state.source ? (
+              <span className="rounded-full border border-[#BFE3CD] bg-[#FFFDF8] px-2.5 py-0.5 text-[11px] font-medium text-[#2A5D43]">
+                {state.source === "gemini" ? "Gemini AI" : "Fallback guidance"}
+              </span>
+            ) : null}
           </div>
           {state.question ? (
             <p className="text-xs font-medium text-[#476657]">

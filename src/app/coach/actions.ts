@@ -12,7 +12,7 @@ import {
 import { generateFallbackCoachReply } from "@/lib/coach/fallback";
 import { createClient } from "@/lib/supabase/server";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 const COACH_SYSTEM_INSTRUCTION = [
   "You are the MicroSave Coach, a supportive, beginner-friendly financial literacy and micro-savings guide for households saving in Indian Rupees (₹).",
@@ -154,6 +154,11 @@ export async function askMicroSaveCoach(
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
+      if (process.env.NODE_ENV === "development") {
+        console.warn(
+          "[MicroSave Coach] GEMINI_API_KEY is missing or blank; using fallback guidance."
+        );
+      }
       return {
         status: "success",
         message: "Coach reply ready.",
@@ -185,8 +190,23 @@ export async function askMicroSaveCoach(
           source: "gemini",
         };
       }
-    } catch {
+
+      if (process.env.NODE_ENV === "development") {
+        console.warn(
+          "[MicroSave Coach] Gemini returned an empty response; using fallback guidance.",
+          {
+            finishReason: response.candidates?.[0]?.finishReason ?? "unknown",
+          }
+        );
+      }
+    } catch (error) {
       // Fall back to deterministic rule-based guidance if Gemini is unavailable.
+      if (process.env.NODE_ENV === "development") {
+        console.error(
+          "[MicroSave Coach] Gemini request failed; using fallback guidance:",
+          error instanceof Error ? error.message : String(error)
+        );
+      }
     }
 
     return {
