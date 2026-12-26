@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
@@ -20,7 +20,10 @@ import { RecordDepositForm } from "@/components/goals/record-deposit-form";
 import { MonthlyTargetCard } from "@/components/analytics/monthly-target-card";
 import { SavingsAnalytics } from "@/components/analytics/savings-analytics";
 import { CoachCard } from "@/components/coach/coach-card";
+import { OnboardingChecklist } from "@/components/profile/onboarding-checklist";
+import { ProfileDialog } from "@/components/profile/profile-dialog";
 import { calculateSavingsAnalytics } from "@/lib/analytics/savings";
+import { getCurrentUser } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "@/app/login/actions";
 
@@ -180,41 +183,102 @@ function DashboardFallback() {
   );
 }
 
-async function DashboardData() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
-    redirect("/login");
+const getDashboardProfile = cache(async () => {
+  const user = await getCurrentUser();
+  if (!user) {
+    return {
+      user: null,
+      displayName: null as string | null,
+      monthlySavingsTarget: null as number | null,
+      onboardingCompletedAt: null as string | null,
+      hasProfileError: false,
+    };
   }
 
+  let displayName: string | null = null;
   let monthlySavingsTarget: number | null = null;
+  let onboardingCompletedAt: string | null = null;
   let hasProfileError = false;
 
   try {
+    const supabase = await createClient();
     const { data: profileData, error: profileError } = await supabase
       .from("profiles")
-      .select("monthly_savings_target")
+      .select("display_name, monthly_savings_target, onboarding_completed_at")
       .eq("id", user.id)
       .maybeSingle();
 
     if (profileError) {
       hasProfileError = true;
-    } else if (
-      profileData?.monthly_savings_target !== null &&
-      profileData?.monthly_savings_target !== undefined
-    ) {
-      const parsedTarget = Number(profileData.monthly_savings_target);
-      monthlySavingsTarget = Number.isFinite(parsedTarget)
-        ? parsedTarget
-        : null;
+    } else if (profileData) {
+      if (typeof profileData.display_name === "string") {
+        const trimmedName = profileData.display_name.trim();
+        displayName = trimmedName.length > 0 ? trimmedName : null;
+      }
+
+      if (
+        profileData.monthly_savings_target !== null &&
+        profileData.monthly_savings_target !== undefined
+      ) {
+        const parsedTarget = Number(profileData.monthly_savings_target);
+        monthlySavingsTarget = Number.isFinite(parsedTarget)
+          ? parsedTarget
+          : null;
+      }
+
+      if (typeof profileData.onboarding_completed_at === "string") {
+        onboardingCompletedAt = profileData.onboarding_completed_at;
+      }
     }
   } catch {
     hasProfileError = true;
   }
+
+  return {
+    user,
+    displayName,
+    monthlySavingsTarget,
+    onboardingCompletedAt,
+    hasProfileError,
+  };
+});
+
+async function HeaderProfile() {
+  const { user, displayName, onboardingCompletedAt } =
+    await getDashboardProfile();
+  if (!user) {
+    return null;
+  }
+
+  return (
+    <ProfileDialog
+      email={user.email}
+      displayName={displayName}
+      isOnboardingDismissed={onboardingCompletedAt !== null}
+    />
+  );
+}
+
+async function HeroGreeting() {
+  const { displayName } = await getDashboardProfile();
+  return (
+    <>{displayName ? `Welcome back, ${displayName}` : "Welcome back to MicroSave"}</>
+  );
+}
+
+async function DashboardData() {
+  const {
+    user,
+    monthlySavingsTarget,
+    onboardingCompletedAt,
+    hasProfileError,
+  } = await getDashboardProfile();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const supabase = await createClient();
 
   let allGoals: SavingsGoalProgress[] = [];
   let goals: SavingsGoalProgress[] = [];
@@ -310,8 +374,25 @@ async function DashboardData() {
     (mod) => literacyProgressByModule.get(mod.id)?.status === "completed"
   ).length;
 
+  const hasMonthlyTarget = monthlySavingsTarget !== null;
+  const hasSavingsGoal = !hasSavingsError && allGoals.length > 0;
+  const hasDepositOrLiteracy =
+    (!hasContributionsError && allContributions.length > 0) ||
+    (!hasLiteracyError &&
+      literacyModules.some((mod) => {
+        const status = literacyProgressByModule.get(mod.id)?.status;
+        return status === "in_progress" || status === "completed";
+      }));
+
   return (
     <>
+      {!hasProfileError && onboardingCompletedAt === null ? (
+        <OnboardingChecklist
+          hasMonthlyTarget={hasMonthlyTarget}
+          hasSavingsGoal={hasSavingsGoal}
+          hasDepositOrLiteracy={hasDepositOrLiteracy}
+        />
+      ) : null}
 
         <section
           id="savings-overview"
@@ -434,12 +515,14 @@ async function DashboardData() {
           />
         )}
 
-        <MonthlyTargetCard
-          monthlyTarget={monthlySavingsTarget}
-          currentMonthTotal={savingsAnalytics.monthOverMonth.currentMonthTotal}
-          hasProfileError={hasProfileError}
-          hasContributionsError={hasContributionsError}
-        />
+        <div id="monthly-savings-target">
+          <MonthlyTargetCard
+            monthlyTarget={monthlySavingsTarget}
+            currentMonthTotal={savingsAnalytics.monthOverMonth.currentMonthTotal}
+            hasProfileError={hasProfileError}
+            hasContributionsError={hasContributionsError}
+          />
+        </div>
 
         <CoachCard />
 
@@ -977,6 +1060,13 @@ export default function Home() {
                 Financial Literacy
               </a>
             </nav>
+            <Suspense
+              fallback={
+                <div className="h-8 w-20 animate-pulse rounded-full bg-[#E8F7EE]" />
+              }
+            >
+              <HeaderProfile />
+            </Suspense>
             <form action={logout}>
               <button
                 type="submit"
@@ -998,7 +1088,9 @@ export default function Home() {
                 Personal Finance Dashboard
               </p>
               <h1 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">
-                Welcome back to MicroSave
+                <Suspense fallback="Welcome back to MicroSave">
+                  <HeroGreeting />
+                </Suspense>
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-[#E3F3EA]">
                 Track small everyday deposits in ₹, stay on top of your savings

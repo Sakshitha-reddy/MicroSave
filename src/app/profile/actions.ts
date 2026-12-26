@@ -121,3 +121,235 @@ export async function updateMonthlySavingsTarget(
     };
   }
 }
+
+const updateDisplayNameSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(1, "Please enter a display name.")
+    .max(80, "Display name must be 80 characters or fewer.")
+    .refine(
+      (value) => !/[\u0000-\u001F\u007F]/.test(value),
+      "Display name cannot contain control characters."
+    ),
+});
+
+export type UpdateDisplayNameFieldErrors = {
+  displayName?: string[];
+};
+
+export type UpdateDisplayNameActionState = {
+  status: "idle" | "error" | "success";
+  message: string;
+  fieldErrors?: UpdateDisplayNameFieldErrors;
+};
+
+/**
+ * Updates the authenticated user's `profiles.display_name`.
+ */
+export async function updateDisplayName(
+  _prevState: UpdateDisplayNameActionState,
+  formData: FormData
+): Promise<UpdateDisplayNameActionState> {
+  const rawDisplayName = formData.get("displayName");
+
+  const parsed = updateDisplayNameSchema.safeParse({
+    displayName: typeof rawDisplayName === "string" ? rawDisplayName : "",
+  });
+
+  if (!parsed.success) {
+    const flattened = z.flattenError(parsed.error);
+    return {
+      status: "error",
+      message: "Please check your display name and try again.",
+      fieldErrors: {
+        displayName: flattened.fieldErrors.displayName,
+      },
+    };
+  }
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        status: "error",
+        message: "Please log in to update your profile.",
+      };
+    }
+
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({
+        display_name: parsed.data.displayName,
+      })
+      .eq("id", user.id);
+
+    if (updateError) {
+      if (updateError.code === "42501") {
+        return {
+          status: "error",
+          message: "Please log in to update your profile.",
+        };
+      }
+
+      if (updateError.code === "23514" || updateError.code === "22023") {
+        return {
+          status: "error",
+          message: "Display name must be between 1 and 80 characters.",
+        };
+      }
+
+      return {
+        status: "error",
+        message:
+          "We could not update your display name right now. Please try again.",
+      };
+    }
+
+    revalidatePath("/");
+
+    return {
+      status: "success",
+      message: "Display name updated.",
+    };
+  } catch {
+    return {
+      status: "error",
+      message:
+        "Unable to reach the profile service right now. Please try again later.",
+    };
+  }
+}
+
+export type CompleteOnboardingActionState = {
+  status: "idle" | "error" | "success";
+  message: string;
+};
+
+/**
+ * Marks the authenticated user's onboarding checklist as completed/dismissed
+ * by setting `profiles.onboarding_completed_at`.
+ */
+export async function completeOnboarding(
+  _prevState: CompleteOnboardingActionState
+): Promise<CompleteOnboardingActionState> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        status: "error",
+        message: "Please log in to update your onboarding status.",
+      };
+    }
+
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({
+        onboarding_completed_at: new Date().toISOString(),
+      })
+      .eq("id", user.id);
+
+    if (updateError) {
+      if (updateError.code === "42501") {
+        return {
+          status: "error",
+          message: "Please log in to update your onboarding status.",
+        };
+      }
+
+      return {
+        status: "error",
+        message:
+          "We could not dismiss the checklist right now. Please try again.",
+      };
+    }
+
+    revalidatePath("/");
+
+    return {
+      status: "success",
+      message: "Getting started checklist dismissed.",
+    };
+  } catch {
+    return {
+      status: "error",
+      message:
+        "Unable to reach the profile service right now. Please try again later.",
+    };
+  }
+}
+
+export type ReopenOnboardingActionState = {
+  status: "idle" | "error" | "success";
+  message: string;
+};
+
+/**
+ * Reopens the authenticated user's onboarding checklist by clearing
+ * `profiles.onboarding_completed_at`.
+ */
+export async function reopenOnboarding(
+  _prevState: ReopenOnboardingActionState
+): Promise<ReopenOnboardingActionState> {
+  void _prevState;
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        status: "error",
+        message: "Please log in to update your onboarding status.",
+      };
+    }
+
+    const { error: updateError } = await supabase
+      .from("profiles")
+      .update({
+        onboarding_completed_at: null,
+      })
+      .eq("id", user.id);
+
+    if (updateError) {
+      if (updateError.code === "42501") {
+        return {
+          status: "error",
+          message: "Please log in to update your onboarding status.",
+        };
+      }
+
+      return {
+        status: "error",
+        message:
+          "We could not restore the setup checklist right now. Please try again.",
+      };
+    }
+
+    revalidatePath("/");
+
+    return {
+      status: "success",
+      message: "Setup checklist restored on your dashboard.",
+    };
+  } catch {
+    return {
+      status: "error",
+      message:
+        "Unable to reach the profile service right now. Please try again later.",
+    };
+  }
+}
