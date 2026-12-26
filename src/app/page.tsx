@@ -23,6 +23,10 @@ import { CoachCard } from "@/components/coach/coach-card";
 import { OnboardingChecklist } from "@/components/profile/onboarding-checklist";
 import { ProfileDialog } from "@/components/profile/profile-dialog";
 import { calculateSavingsAnalytics } from "@/lib/analytics/savings";
+import {
+  calculateGoalPacing,
+  type GoalDeadlineStatus,
+} from "@/lib/goals/pacing";
 import { getCurrentUser } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "@/app/login/actions";
@@ -145,6 +149,39 @@ function getContributionGoalName(
 
 function formatStatusLabel(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+function getDeadlineStatusMeta(status: GoalDeadlineStatus): {
+  label: string;
+  badgeClassName: string;
+} {
+  switch (status) {
+    case "reached":
+      return {
+        label: "Target reached",
+        badgeClassName: "border-[#B4DFC7] bg-[#D9F2E4] text-[#14452F]",
+      };
+    case "on_track":
+      return {
+        label: "On track",
+        badgeClassName: "border-[#B4DFC7] bg-[#D9F2E4] text-[#14452F]",
+      };
+    case "needs_boost":
+      return {
+        label: "Needs boost",
+        badgeClassName: "border-[#EAD39C] bg-[#FDF3D7] text-[#6B4E16]",
+      };
+    case "overdue":
+      return {
+        label: "Overdue",
+        badgeClassName: "border-[#E7C6C2] bg-[#FDF4F3] text-[#7A2E26]",
+      };
+    case "paused":
+      return {
+        label: "Paused",
+        badgeClassName: "border-[#D7E6DC] bg-[#F2F6F4] text-[#4D6B5C]",
+      };
+  }
 }
 
 function DashboardFallback() {
@@ -590,6 +627,18 @@ async function DashboardData() {
                   Math.max(toFiniteNumber(goal.progress_percent), 0),
                   100
                 );
+                const pacing = calculateGoalPacing({
+                  targetDate: goal.target_date,
+                  createdAt: goal.created_at,
+                  targetAmount: goal.target_amount,
+                  savedAmount: goal.saved_amount,
+                  remainingAmount: goal.remaining_amount,
+                  status: goal.status,
+                  isTargetReached: goal.is_target_reached,
+                });
+                const deadlineMeta = pacing
+                  ? getDeadlineStatusMeta(pacing.deadlineStatus)
+                  : null;
                 return (
                   <article
                     key={goal.id}
@@ -659,6 +708,39 @@ async function DashboardData() {
                           style={{ width: `${progress}%` }}
                         />
                       </div>
+
+                      {pacing && deadlineMeta ? (
+                        <div className="mt-3 rounded-xl border border-[#E3EFE8] bg-[#FAF7F0]/70 px-3 py-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-medium text-[#22523B]">
+                              Target: {formatIndianDate(pacing.targetDate)}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${deadlineMeta.badgeClassName}`}
+                            >
+                              {deadlineMeta.label}
+                            </span>
+                          </div>
+
+                          <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[#4D6B5C]">
+                            <span>
+                              {pacing.daysRemaining > 0
+                                ? `${pacing.daysRemaining} ${pacing.daysRemaining === 1 ? "day" : "days"} left`
+                                : pacing.daysRemaining === 0
+                                  ? "Due today"
+                                  : `${Math.abs(pacing.daysRemaining)} ${Math.abs(pacing.daysRemaining) === 1 ? "day" : "days"} overdue`}
+                            </span>
+                            {pacing.requiredPerWeek !== null ? (
+                              <span className="font-medium text-[#14452F] tabular-nums">
+                                ~{formatInr(pacing.requiredPerWeek)}/week
+                                {pacing.requiredPerMonth !== null
+                                  ? ` · ~${formatInr(pacing.requiredPerMonth)}/month`
+                                  : ""}
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
 
                       {goal.status === "active" ? (
                         <RecordDepositForm
