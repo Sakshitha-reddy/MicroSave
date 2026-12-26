@@ -42,14 +42,32 @@ export type GoalContributionSummary = {
   sharePercent: number;
 };
 
+export type CategoryContributionSummary = {
+  category: string;
+  totalAmount: number;
+  contributionCount: number;
+  goalCount: number;
+  sharePercent: number;
+};
+
+export type BestSavingsMonth = {
+  month: string;
+  label: string;
+  totalAmount: number;
+  contributionCount: number;
+};
+
 export type SavingsAnalyticsSummary = {
   asOfDate: string;
   totalAmount: number;
   totalContributionCount: number;
+  currentMonthContributionCount: number;
   averageContributionAmount: number;
   monthlyTrend: MonthlySavingsPoint[];
+  bestMonth: BestSavingsMonth | null;
   monthOverMonth: MonthOverMonthComparison;
   goalBreakdown: GoalContributionSummary[];
+  categoryBreakdown: CategoryContributionSummary[];
 };
 
 const YEAR_MONTH_PATTERN = /^(\d{4})-(\d{2})(?:-\d{2})?$/;
@@ -74,12 +92,25 @@ function roundCurrency(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
-function getLocalTodayIsoDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+const istDateFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function getIstTodayIsoDate(): string {
+  const parts = istDateFormatter.formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+
+  if (year && month && day) {
+    return `${year}-${month}-${day}`;
+  }
+
+  const istDate = new Date(Date.now() + 330 * 60_000);
+  return istDate.toISOString().slice(0, 10);
 }
 
 function parseYearMonth(dateOrMonth: string): { year: number; month: number } | null {
@@ -142,15 +173,17 @@ export function calculateSavingsAnalytics(params: {
   contributions: readonly SavingsContributionAnalyticsInput[];
   today?: string;
 }): SavingsAnalyticsSummary {
+  const fallbackToday = getIstTodayIsoDate();
   const asOfDate =
     params.today && parseYearMonth(params.today)
       ? params.today.trim().slice(0, 10)
-      : getLocalTodayIsoDate();
+      : fallbackToday;
 
-  const currentYm = parseYearMonth(asOfDate) ?? {
-    year: new Date().getFullYear(),
-    month: new Date().getMonth() + 1,
-  };
+  const currentYm = parseYearMonth(asOfDate) ??
+    parseYearMonth(fallbackToday) ?? {
+      year: new Date().getUTCFullYear(),
+      month: new Date().getUTCMonth() + 1,
+    };
   const currentMonthKey = formatYearMonth(currentYm.year, currentYm.month);
   const prevYm = shiftYearMonth(currentYm.year, currentYm.month, -1);
   const previousMonthKey = formatYearMonth(prevYm.year, prevYm.month);
@@ -191,6 +224,7 @@ export function calculateSavingsAnalytics(params: {
   let totalAmount = 0;
   let totalContributionCount = 0;
   let currentMonthTotal = 0;
+  let currentMonthContributionCount = 0;
   let previousMonthTotal = 0;
 
   for (const contribution of params.contributions) {
@@ -208,6 +242,7 @@ export function calculateSavingsAnalytics(params: {
 
       if (monthKey === currentMonthKey) {
         currentMonthTotal += amount;
+        currentMonthContributionCount += 1;
       } else if (monthKey === previousMonthKey) {
         previousMonthTotal += amount;
       }
@@ -266,6 +301,21 @@ export function calculateSavingsAnalytics(params: {
     totalAmount: roundCurrency(bucket.totalAmount),
   }));
 
+  let bestMonth: BestSavingsMonth | null = null;
+  for (const point of monthlyTrend) {
+    if (
+      point.totalAmount > 0 &&
+      (bestMonth === null || point.totalAmount >= bestMonth.totalAmount)
+    ) {
+      bestMonth = {
+        month: point.month,
+        label: point.label,
+        totalAmount: point.totalAmount,
+        contributionCount: point.contributionCount,
+      };
+    }
+  }
+
   const goalBreakdown: GoalContributionSummary[] = Array.from(
     goalAggregates.values()
   )
@@ -282,6 +332,54 @@ export function calculateSavingsAnalytics(params: {
     })
     .sort((a, b) => b.totalAmount - a.totalAmount);
 
+  const categoryAggregates = new Map<
+    string,
+    {
+      category: string;
+      totalAmount: number;
+      contributionCount: number;
+      goalCount: number;
+    }
+  >();
+
+  for (const goalEntry of goalAggregates.values()) {
+    const normalizedCategory =
+      goalEntry.category?.trim().toLowerCase() || "other";
+    const existingCategoryAgg = categoryAggregates.get(normalizedCategory);
+
+    if (existingCategoryAgg) {
+      existingCategoryAgg.totalAmount += goalEntry.totalAmount;
+      existingCategoryAgg.contributionCount += goalEntry.contributionCount;
+      existingCategoryAgg.goalCount += 1;
+    } else {
+      categoryAggregates.set(normalizedCategory, {
+        category: normalizedCategory,
+        totalAmount: goalEntry.totalAmount,
+        contributionCount: goalEntry.contributionCount,
+        goalCount: 1,
+      });
+    }
+  }
+
+  const categoryBreakdown: CategoryContributionSummary[] = Array.from(
+    categoryAggregates.values()
+  )
+    .map((entry) => {
+      const roundedCategoryTotal = roundCurrency(entry.totalAmount);
+      return {
+        ...entry,
+        totalAmount: roundedCategoryTotal,
+        sharePercent:
+          roundedTotalAmount > 0
+            ? roundCurrency((roundedCategoryTotal / roundedTotalAmount) * 100)
+            : 0,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.totalAmount - a.totalAmount || a.category.localeCompare(b.category)
+    );
+
   const averageContributionAmount =
     totalContributionCount > 0
       ? roundCurrency(roundedTotalAmount / totalContributionCount)
@@ -291,8 +389,10 @@ export function calculateSavingsAnalytics(params: {
     asOfDate,
     totalAmount: roundedTotalAmount,
     totalContributionCount,
+    currentMonthContributionCount,
     averageContributionAmount,
     monthlyTrend,
+    bestMonth,
     monthOverMonth: {
       currentMonth: currentMonthKey,
       previousMonth: previousMonthKey,
@@ -303,5 +403,6 @@ export function calculateSavingsAnalytics(params: {
       direction,
     },
     goalBreakdown,
+    categoryBreakdown,
   };
 }

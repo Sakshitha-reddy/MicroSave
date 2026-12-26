@@ -428,7 +428,10 @@ async function DashboardData() {
             </div>
           </section>
         ) : (
-          <SavingsAnalytics analytics={savingsAnalytics} />
+          <SavingsAnalytics
+            analytics={savingsAnalytics}
+            monthlyTarget={monthlySavingsTarget}
+          />
         )}
 
         <MonthlyTargetCard

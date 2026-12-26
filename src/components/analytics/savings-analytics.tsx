@@ -8,17 +8,26 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ReferenceLine,
+  XAxis,
+  YAxis,
+} from "recharts";
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SavingsAnalyticsSummary } from "@/lib/analytics/savings";
 
 type SavingsAnalyticsProps = {
   analytics: SavingsAnalyticsSummary;
+  monthlyTarget?: number | null;
 };
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {
@@ -53,17 +62,27 @@ const monthlyChartConfig = {
   },
 } satisfies ChartConfig;
 
-export function SavingsAnalytics({ analytics }: SavingsAnalyticsProps) {
+export function SavingsAnalytics({
+  analytics,
+  monthlyTarget,
+}: SavingsAnalyticsProps) {
   const {
     totalAmount,
     totalContributionCount,
+    currentMonthContributionCount,
     averageContributionAmount,
     monthlyTrend,
+    bestMonth,
     monthOverMonth,
     goalBreakdown,
+    categoryBreakdown,
   } = analytics;
 
   const hasContributions = totalContributionCount > 0;
+  const hasValidMonthlyTarget =
+    typeof monthlyTarget === "number" &&
+    Number.isFinite(monthlyTarget) &&
+    monthlyTarget > 0;
 
   const renderMoMBadge = () => {
     if (monthOverMonth.percentChange === null) {
@@ -127,7 +146,7 @@ export function SavingsAnalytics({ analytics }: SavingsAnalyticsProps) {
             Savings Analytics
           </h2>
           <p className="text-sm text-[#4D6B5C]">
-            Monthly momentum, goal-wise breakdown, and deposit habits in ₹.
+            Monthly momentum, goal &amp; category breakdown, and deposit habits in ₹.
           </p>
         </div>
         <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
@@ -178,11 +197,26 @@ export function SavingsAnalytics({ analytics }: SavingsAnalyticsProps) {
             </div>
           </div>
 
-          <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-[#E5DEC9] pt-3 text-xs">
+          <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-[#E5DEC9] pt-3 text-xs">
+            <div>
+              <dt className="text-[#6B624B]">This month</dt>
+              <dd className="mt-0.5 font-semibold text-[#1E3B2B]">
+                {currentMonthContributionCount}{" "}
+                {currentMonthContributionCount === 1 ? "deposit" : "deposits"}
+              </dd>
+            </div>
             <div>
               <dt className="text-[#6B624B]">Average deposit</dt>
               <dd className="mt-0.5 font-semibold text-[#1E3B2B]">
                 {formatInr(averageContributionAmount)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[#6B624B]">Best month (6m)</dt>
+              <dd className="mt-0.5 font-semibold text-[#1E3B2B]">
+                {bestMonth
+                  ? `${bestMonth.label} (${formatInr(bestMonth.totalAmount)})`
+                  : "No deposits yet"}
               </dd>
             </div>
             <div>
@@ -207,8 +241,19 @@ export function SavingsAnalytics({ analytics }: SavingsAnalyticsProps) {
                 Total ₹ deposited per calendar month
               </p>
             </div>
-            <div className="flex size-8 items-center justify-center rounded-lg bg-[#E8F7EE] text-[#1B5E3E]">
-              <BarChart3 className="size-4" aria-hidden="true" />
+            <div className="flex items-center gap-2">
+              {hasValidMonthlyTarget ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EAD39C] bg-[#FDF3D7]/70 px-2.5 py-0.5 text-[11px] font-medium text-[#6B4E16]">
+                  <span
+                    className="inline-block w-3 border-t-2 border-dashed border-[#D97706]"
+                    aria-hidden="true"
+                  />
+                  Target {formatInr(monthlyTarget)}
+                </span>
+              ) : null}
+              <div className="flex size-8 items-center justify-center rounded-lg bg-[#E8F7EE] text-[#1B5E3E]">
+                <BarChart3 className="size-4" aria-hidden="true" />
+              </div>
             </div>
           </div>
 
@@ -287,83 +332,184 @@ export function SavingsAnalytics({ analytics }: SavingsAnalyticsProps) {
                   radius={[6, 6, 0, 0]}
                   maxBarSize={44}
                 />
+                {hasValidMonthlyTarget ? (
+                  <ReferenceLine
+                    y={monthlyTarget}
+                    stroke="#D97706"
+                    strokeDasharray="4 4"
+                    strokeWidth={1.5}
+                    ifOverflow="extendDomain"
+                    label={{
+                      value: `Target ${formatCompactInr(monthlyTarget)}`,
+                      position: "insideTopRight",
+                      fill: "#92400E",
+                      fontSize: 11,
+                      fontWeight: 600,
+                    }}
+                  />
+                ) : null}
               </BarChart>
             </ChartContainer>
           )}
         </div>
 
         <div className="rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-5 shadow-sm lg:col-span-2">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-base font-semibold text-[#14452F]">
-                Savings by Goal
-              </h3>
-              <p className="text-xs text-[#4D6B5C]">
-                Contribution share across your goals
-              </p>
+          <Tabs defaultValue="goal" className="gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold text-[#14452F]">
+                  Savings Breakdown
+                </h3>
+                <p className="text-xs text-[#4D6B5C]">
+                  Contribution share by goal or category
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <TabsList className="h-8 border border-[#DCE8DF] bg-[#F2F9F5] p-0.5">
+                  <TabsTrigger
+                    value="goal"
+                    className="rounded-md px-2.5 text-xs text-[#4D6B5C] data-active:bg-[#FFFDF8] data-active:text-[#14452F]"
+                  >
+                    By Goal
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="category"
+                    className="rounded-md px-2.5 text-xs text-[#4D6B5C] data-active:bg-[#FFFDF8] data-active:text-[#14452F]"
+                  >
+                    By Category
+                  </TabsTrigger>
+                </TabsList>
+                <div className="flex size-8 items-center justify-center rounded-lg bg-[#E8F7EE] text-[#1B5E3E]">
+                  <Target className="size-4" aria-hidden="true" />
+                </div>
+              </div>
             </div>
-            <div className="flex size-8 items-center justify-center rounded-lg bg-[#E8F7EE] text-[#1B5E3E]">
-              <Target className="size-4" aria-hidden="true" />
-            </div>
-          </div>
 
-          {goalBreakdown.length === 0 ? (
-            <div className="mt-6 flex h-56 flex-col items-center justify-center rounded-xl border border-dashed border-[#D7E6DC] bg-[#FAF7F0]/60 px-4 text-center">
-              <p className="text-sm font-medium text-[#14452F]">
-                No goal contributions yet
-              </p>
-              <p className="mt-1 max-w-xs text-xs text-[#4D6B5C]">
-                Once you add deposits, each goal&apos;s share of your total
-                savings will appear here.
-              </p>
-            </div>
-          ) : (
-            <ul className="mt-4 grid gap-3.5">
-              {goalBreakdown.map((goal) => {
-                const clampedShare = Math.min(
-                  Math.max(goal.sharePercent, 0),
-                  100
-                );
-                return (
-                  <li key={goal.goalId} className="grid gap-1.5">
-                    <div className="flex items-baseline justify-between gap-2 text-xs">
-                      <span className="truncate font-semibold text-[#14452F]">
-                        {goal.goalName}
-                      </span>
-                      <span className="shrink-0 font-medium text-[#1B5E3E] tabular-nums">
-                        {formatInr(goal.totalAmount)} ({goal.sharePercent}%)
-                      </span>
-                    </div>
+            <TabsContent value="goal">
+              {goalBreakdown.length === 0 ? (
+                <div className="mt-2 flex h-56 flex-col items-center justify-center rounded-xl border border-dashed border-[#D7E6DC] bg-[#FAF7F0]/60 px-4 text-center">
+                  <p className="text-sm font-medium text-[#14452F]">
+                    No goal contributions yet
+                  </p>
+                  <p className="mt-1 max-w-xs text-xs text-[#4D6B5C]">
+                    Once you add deposits, each goal&apos;s share of your total
+                    savings will appear here.
+                  </p>
+                </div>
+              ) : (
+                <ul className="grid gap-3.5">
+                  {goalBreakdown.map((goal) => {
+                    const clampedShare = Math.min(
+                      Math.max(goal.sharePercent, 0),
+                      100
+                    );
+                    return (
+                      <li key={goal.goalId} className="grid gap-1.5">
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="truncate font-semibold text-[#14452F]">
+                            {goal.goalName}
+                          </span>
+                          <span className="shrink-0 font-medium text-[#1B5E3E] tabular-nums">
+                            {formatInr(goal.totalAmount)} ({goal.sharePercent}%)
+                          </span>
+                        </div>
 
-                    <div
-                      role="progressbar"
-                      aria-label={`${goal.goalName} share of total savings`}
-                      aria-valuenow={Math.round(clampedShare)}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      className="h-2 w-full overflow-hidden rounded-full bg-[#E3EFE8]"
-                    >
-                      <div
-                        className="h-full rounded-full bg-[#1B5E3E]"
-                        style={{ width: `${clampedShare}%` }}
-                      />
-                    </div>
+                        <div
+                          role="progressbar"
+                          aria-label={`${goal.goalName} share of total savings`}
+                          aria-valuenow={Math.round(clampedShare)}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          className="h-2 w-full overflow-hidden rounded-full bg-[#E3EFE8]"
+                        >
+                          <div
+                            className="h-full rounded-full bg-[#1B5E3E]"
+                            style={{ width: `${clampedShare}%` }}
+                          />
+                        </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-[#597767]">
-                      <span className="capitalize">
-                        {goal.category ?? "other"}
-                        {goal.status === "archived" ? " · archived" : ""}
-                      </span>
-                      <span>
-                        {goal.contributionCount}{" "}
-                        {goal.contributionCount === 1 ? "deposit" : "deposits"}
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                        <div className="flex items-center justify-between text-[11px] text-[#597767]">
+                          <span className="capitalize">
+                            {goal.category ?? "other"}
+                            {goal.status === "archived" ? " · archived" : ""}
+                          </span>
+                          <span>
+                            {goal.contributionCount}{" "}
+                            {goal.contributionCount === 1
+                              ? "deposit"
+                              : "deposits"}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </TabsContent>
+
+            <TabsContent value="category">
+              {categoryBreakdown.length === 0 ? (
+                <div className="mt-2 flex h-56 flex-col items-center justify-center rounded-xl border border-dashed border-[#D7E6DC] bg-[#FAF7F0]/60 px-4 text-center">
+                  <p className="text-sm font-medium text-[#14452F]">
+                    No category contributions yet
+                  </p>
+                  <p className="mt-1 max-w-xs text-xs text-[#4D6B5C]">
+                    Once you add deposits, your savings breakdown by category
+                    will appear here.
+                  </p>
+                </div>
+              ) : (
+                <ul className="grid gap-3.5">
+                  {categoryBreakdown.map((entry) => {
+                    const clampedShare = Math.min(
+                      Math.max(entry.sharePercent, 0),
+                      100
+                    );
+                    return (
+                      <li key={entry.category} className="grid gap-1.5">
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="truncate font-semibold capitalize text-[#14452F]">
+                            {entry.category}
+                          </span>
+                          <span className="shrink-0 font-medium text-[#1B5E3E] tabular-nums">
+                            {formatInr(entry.totalAmount)} ({entry.sharePercent}
+                            %)
+                          </span>
+                        </div>
+
+                        <div
+                          role="progressbar"
+                          aria-label={`${entry.category} share of total savings`}
+                          aria-valuenow={Math.round(clampedShare)}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          className="h-2 w-full overflow-hidden rounded-full bg-[#E3EFE8]"
+                        >
+                          <div
+                            className="h-full rounded-full bg-[#1B5E3E]"
+                            style={{ width: `${clampedShare}%` }}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px] text-[#597767]">
+                          <span>
+                            {entry.goalCount}{" "}
+                            {entry.goalCount === 1 ? "goal" : "goals"}
+                          </span>
+                          <span>
+                            {entry.contributionCount}{" "}
+                            {entry.contributionCount === 1
+                              ? "deposit"
+                              : "deposits"}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </TabsContent>
+          </Tabs>
         </div>
       </div>
     </section>
