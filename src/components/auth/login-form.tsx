@@ -16,12 +16,18 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+export type LoginConfirmationStatus = "confirmed" | "confirmation_failed" | null;
+
+type LoginFormProps = {
+  confirmationStatus?: LoginConfirmationStatus;
+};
+
 const initialState: LoginActionState = {
   status: "idle",
   message: "",
 };
 
-export function LoginForm() {
+export function LoginForm({ confirmationStatus = null }: LoginFormProps) {
   const [state, formAction, isPending] = useActionState(login, initialState);
 
   const emailError = state.fieldErrors?.email?.[0];
@@ -69,6 +75,36 @@ export function LoginForm() {
 
       <CardContent>
         <form action={formAction} noValidate className="grid gap-4">
+          {state.status === "idle" && confirmationStatus === "confirmed" ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-start gap-2 rounded-lg border border-[#BFE3CD] bg-[#EBF7F0] px-3 py-2.5 text-sm text-[#14452F]"
+            >
+              <CheckCircle2
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>Email confirmed successfully. You can now log in.</span>
+            </div>
+          ) : null}
+
+          {state.status === "idle" &&
+          confirmationStatus === "confirmation_failed" ? (
+            <div
+              role="alert"
+              className="border-destructive/30 bg-destructive/10 text-destructive flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm"
+            >
+              <AlertCircle
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                Email confirmation failed or the link expired. Please try again.
+              </span>
+            </div>
+          ) : null}
+
           {state.status === "error" && state.message ? (
             <div
               role="alert"
