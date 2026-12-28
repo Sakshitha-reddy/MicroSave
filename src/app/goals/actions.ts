@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { getIstTodayIsoDate } from "@/lib/goals/streaks";
 import { createClient } from "@/lib/supabase/server";
 
 const GOAL_CATEGORIES = [
@@ -16,14 +17,6 @@ const GOAL_CATEGORIES = [
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const AMOUNT_PATTERN = /^\d+(?:\.\d{1,2})?$/;
-
-function getLocalTodayIsoDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 function isValidCalendarDate(value: string): boolean {
   if (!DATE_PATTERN.test(value)) {
@@ -73,7 +66,7 @@ const createGoalSchema = z.object({
       "Please enter a valid target date."
     )
     .refine(
-      (value) => value === "" || value >= getLocalTodayIsoDate(),
+      (value) => value === "" || value >= getIstTodayIsoDate(),
       "Target date cannot be in the past."
     )
     .transform((value) => (value === "" ? null : value)),
@@ -213,7 +206,7 @@ const recordDepositSchema = z.object({
       (value) => value === "" || isValidCalendarDate(value),
       "Please enter a valid deposit date."
     )
-    .transform((value) => (value === "" ? getLocalTodayIsoDate() : value)),
+    .transform((value) => (value === "" ? getIstTodayIsoDate() : value)),
   note: z
     .string()
     .trim()
