@@ -16,6 +16,7 @@ import { DepositHistory } from "@/components/goals/deposit-history";
 import { EditGoalForm } from "@/components/goals/edit-goal-form";
 import { GoalStatusActions } from "@/components/goals/goal-status-actions";
 import { RecordDepositForm } from "@/components/goals/record-deposit-form";
+import { SavingsInsights } from "@/components/goals/savings-insights";
 import { StreaksAndBadges } from "@/components/goals/streaks-and-badges";
 import { MonthlyTargetCard } from "@/components/analytics/monthly-target-card";
 import { SavingsAnalytics } from "@/components/analytics/savings-analytics";
@@ -23,6 +24,7 @@ import { CoachCard } from "@/components/coach/coach-card";
 import { OnboardingChecklist } from "@/components/profile/onboarding-checklist";
 import { ProfileDialog } from "@/components/profile/profile-dialog";
 import { calculateSavingsAnalytics } from "@/lib/analytics/savings";
+import { generateSavingsInsights } from "@/lib/goals/insights";
 import {
   calculateGoalPacing,
   type GoalDeadlineStatus,
@@ -370,6 +372,15 @@ async function DashboardData() {
     contributions: allContributions,
     goals: allGoals,
   });
+  const savingsInsights = generateSavingsInsights({
+    analytics: savingsAnalytics,
+    streaks: streaksAndBadges,
+    goals,
+    monthlySavingsTarget,
+    hasSavingsError,
+    hasContributionsError,
+    hasProfileError,
+  });
 
   let literacyModules: LiteracyModuleRow[] = [];
   const literacyProgressByModule = new Map<string, LiteracyProgressRow>();
@@ -559,6 +570,13 @@ async function DashboardData() {
         <StreaksAndBadges
           summary={streaksAndBadges}
           hasContributionsError={hasContributionsError}
+        />
+
+        <SavingsInsights
+          insights={savingsInsights}
+          hasSavingsError={hasSavingsError}
+          hasContributionsError={hasContributionsError}
+          hasProfileError={hasProfileError}
         />
 
         <CoachCard />
