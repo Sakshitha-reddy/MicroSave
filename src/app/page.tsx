@@ -16,6 +16,7 @@ import { DepositHistory } from "@/components/goals/deposit-history";
 import { EditGoalForm } from "@/components/goals/edit-goal-form";
 import { GoalStatusActions } from "@/components/goals/goal-status-actions";
 import { RecordDepositForm } from "@/components/goals/record-deposit-form";
+import { StreaksAndBadges } from "@/components/goals/streaks-and-badges";
 import { MonthlyTargetCard } from "@/components/analytics/monthly-target-card";
 import { SavingsAnalytics } from "@/components/analytics/savings-analytics";
 import { CoachCard } from "@/components/coach/coach-card";
@@ -26,6 +27,7 @@ import {
   calculateGoalPacing,
   type GoalDeadlineStatus,
 } from "@/lib/goals/pacing";
+import { calculateSavingsStreaksAndBadges } from "@/lib/goals/streaks";
 import { getCurrentUser } from "@/lib/dal";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "@/app/login/actions";
@@ -364,6 +366,10 @@ async function DashboardData() {
     goals: allGoals,
     contributions: allContributions,
   });
+  const streaksAndBadges = calculateSavingsStreaksAndBadges({
+    contributions: allContributions,
+    goals: allGoals,
+  });
 
   let literacyModules: LiteracyModuleRow[] = [];
   const literacyProgressByModule = new Map<string, LiteracyProgressRow>();
@@ -549,6 +555,11 @@ async function DashboardData() {
             hasContributionsError={hasContributionsError}
           />
         </div>
+
+        <StreaksAndBadges
+          summary={streaksAndBadges}
+          hasContributionsError={hasContributionsError}
+        />
 
         <CoachCard />
 
