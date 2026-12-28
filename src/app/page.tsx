@@ -5,7 +5,6 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
-  History,
   LogOut,
   PiggyBank,
   Sprout,
@@ -13,7 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { CreateGoalForm } from "@/components/goals/create-goal-form";
-import { DeleteDepositButton } from "@/components/goals/delete-deposit-button";
+import { DepositHistory } from "@/components/goals/deposit-history";
 import { EditGoalForm } from "@/components/goals/edit-goal-form";
 import { GoalStatusActions } from "@/components/goals/goal-status-actions";
 import { RecordDepositForm } from "@/components/goals/record-deposit-form";
@@ -136,15 +135,6 @@ function formatIndianDate(dateValue: string): string {
   }
   const [year, month, day] = parts;
   return indianDateFormatter.format(new Date(Date.UTC(year, month - 1, day)));
-}
-
-function getContributionGoalName(
-  relation: ContributionRow["savings_goals"]
-): string {
-  if (Array.isArray(relation)) {
-    return relation[0]?.name ?? "Savings goal";
-  }
-  return relation?.name ?? "Savings goal";
 }
 
 function formatStatusLabel(status: string): string {
@@ -370,7 +360,6 @@ async function DashboardData() {
     hasContributionsError = true;
   }
 
-  const contributions = allContributions.slice(0, 20);
   const savingsAnalytics = calculateSavingsAnalytics({
     goals: allGoals,
     contributions: allContributions,
@@ -880,12 +869,10 @@ async function DashboardData() {
                 Recent Deposits
               </h2>
               <p className="text-sm text-[#4D6B5C]">
-                A log of your latest recorded savings contributions.
+                A log of your recorded savings contributions. Filter by goal or
+                date, or export to CSV.
               </p>
             </div>
-            <span className="inline-flex w-fit items-center rounded-full border border-[#D7E6DC] bg-[#F2F9F5] px-3 py-1 text-xs font-medium text-[#2A5D43]">
-              Showing 20 most recent deposits
-            </span>
           </div>
 
           {hasContributionsError ? (
@@ -906,60 +893,15 @@ async function DashboardData() {
                 </p>
               </div>
             </div>
-          ) : contributions.length === 0 ? (
-            <div className="rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] p-8 text-center shadow-sm">
-              <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#14452F]">
-                <History className="size-5" aria-hidden="true" />
-              </div>
-              <h3 className="mt-4 text-base font-semibold text-[#14452F]">
-                No deposits recorded yet.
-              </h3>
-              <p className="mx-auto mt-1.5 max-w-md text-sm text-[#4D6B5C]">
-                Once you add a deposit to an active savings goal, your
-                contribution history will appear here.
-              </p>
-            </div>
           ) : (
-            <div className="divide-y divide-[#E8F0EB] rounded-2xl border border-[#DCE8DF] bg-[#FFFDF8] shadow-sm">
-              {contributions.map((contribution) => (
-                <div
-                  key={contribution.id}
-                  className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#E8F7EE] text-[#1B5E3E]">
-                      <History className="size-4" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-[#14452F]">
-                        {getContributionGoalName(contribution.savings_goals)}
-                      </p>
-                      <p className="text-xs text-[#597767]">
-                        {formatIndianDate(contribution.contribution_date)}
-                      </p>
-                      {contribution.note ? (
-                        <p className="mt-1 text-xs text-[#4D6B5C]">
-                          {contribution.note}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
-                    <p className="text-sm font-semibold text-[#14452F] sm:text-right">
-                      +{formatInr(contribution.amount)}
-                    </p>
-                    <DeleteDepositButton
-                      contributionId={contribution.id}
-                      goalName={getContributionGoalName(
-                        contribution.savings_goals
-                      )}
-                      formattedAmount={formatInr(contribution.amount)}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+            <DepositHistory
+              contributions={allContributions}
+              goals={allGoals.map((goal) => ({
+                id: goal.id,
+                name: goal.name,
+                status: goal.status,
+              }))}
+            />
           )}
         </section>
 
