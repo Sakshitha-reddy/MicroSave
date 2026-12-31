@@ -238,6 +238,8 @@ export type CompleteOnboardingActionState = {
 export async function completeOnboarding(
   _prevState: CompleteOnboardingActionState
 ): Promise<CompleteOnboardingActionState> {
+  void _prevState;
+
   try {
     const supabase = await createClient();
     const {
